@@ -2,71 +2,86 @@
 
 **Author:** Omegazyph  
 **Date:** September 12, 2026  
-**Version:** v1.0.0  
-**Platform:** Windows 11 (PowerShell)  
+**Updated:** November 29, 2026  
+**Version:** v1.1.0  
+**Platform:** Windows 11 (PowerShell & Batch)  
 
 ## 📖 Description
 
-`win11-maintenance.ps1` is a comprehensive, automated system maintenance utility written in PowerShell. It is designed to perform routine deep cleaning, network diagnostics, package upgrades, security backups, and core system integrity repairs on Windows 11 environments.
+`win11-maintenance.ps1` and `run_maintenance.bat` form an automated system maintenance suite for Windows 11 environments. It handles deep cleaning, network cache refreshes, `winget` package upgrades, Windows Update scans, profile backups, system image and file integrity checks, event log cleanup, and session logging (`C:\Users\omega\Documents\win11-maintenance.log`).
 
-The script incorporates an automatic privilege elevation check to ensure administrative commands execute successfully.
+`run_maintenance.bat` provides a standalone launcher outside of VS Code that automatically requests Administrator elevation (`RunAs`) so background tools like `git.exe`, `bash.exe`, or PowerShell aren't locked inside an active editor session.
 
 ## 🚀 Key Features & Workflow
 
-The script executes a 9-step automated maintenance routine:
+The script executes an 8-stage automated maintenance routine:
 
-1. **Deep System Junk Cleaning:**
-   * Clears the Windows Recycle Bin without confirmation prompts.
-   * Purges temporary files from user temp paths, system temp folders, and prefetch directories.
-   * Triggers the built-in Windows Disk Cleanup tool (`cleanmgr`).
+1. **Deep System Cleaning:**
+   * Clears the Windows Recycle Bin and temporary/prefetch folders.
+   * Runs Disk Cleanup (`/sagerun:1`).
 2. **Network Flush & Refresh:**
-   * Flushes the local DNS resolver cache (`ipconfig /flushdns`) and re-registers network adapters (`ipconfig /registerdns`).
-3. **Application Upgrades (Winget):**
-   * Automatically scans and updates standard applications and Microsoft Store packages via the Windows Package Manager (`winget`).
-4. **Microsoft Store Cache Reset:**
-   * Resets the Windows Store cache (`wsreset.exe`) to resolve application launch or download issues.
-5. **Windows OS Update Trigger:**
-   * Forces a COM-object auto-update detection scan and launches the native Windows Update settings panel.
-6. **Firefox Profile Vault Backup:**
-   * Automatically extracts and backs up critical credential and profile files (`logins.json` and `key4.db`) to a designated local vault directory (`PassVault`).
-7. **System Image Repair (DISM):**
-   * Executes Deployment Image Servicing and Management (`DISM /Online /Cleanup-Image /RestoreHealth`) to repair corrupted system images.
-8. **System File Integrity Check (SFC):**
-   * Runs the System File Checker (`sfc /scannow`) to verify and replace missing or damaged protected operating system files.
-9. **Event Log Clearing:**
-   * Clears active Windows Event Logs while safely bypassing locked or active system service logs.
+   * Flushes the DNS resolver cache (`ipconfig /flushdns`) and triggers network adapter registration (`ipconfig /registerdns`).
+3. **Application Updates (Winget):**
+   * Refreshes source indexes and upgrades available `winget` packages (and checks Microsoft Store packages via `winget`).
+4. **Windows OS Update Scan:**
+   * Triggers a Windows Update detection scan and opens the Windows Update settings page.
+5. **Firefox Credential Backup:**
+   * Searches for a Firefox `*.default-release` profile and backs up credential/profile files when present.
+6. **System Image Repair (DISM):**
+   * Runs `DISM /Online /Cleanup-Image /RestoreHealth` to repair the component store.
+7. **System File Checker (SFC):**
+   * Runs `sfc /scannow` to verify and repair protected Windows system files.
+8. **Event Log Cleanup:**
+   * Clears non-empty Windows Event Logs at the end of the run and finishes with the `Maintenance Complete` summary.
 
 ---
 
 ## 🛠️ Prerequisites & Execution
 
 * **Operating System:** Windows 11
-* **Permissions:** Administrator privileges are required. The script features built-in self-elevation logic and will automatically prompt you to accept UAC credentials if launched normally.
+* **Permissions:** Administrator privileges are required. `run_maintenance.bat` checks for an elevated session and relaunches with UAC elevation if needed.
 
-### Usage Instructions
+### Recommended Execution (`run_maintenance.bat` Outside VS Code)
 
-1. Open PowerShell as a standard user or administrator.
-2. Navigate to the directory containing your script:
+1. Close VS Code and any open Git Bash or terminal windows so files such as `git.exe` or `bash.exe` are not locked during upgrades.
+2. Double-click `run_maintenance.bat` (or run it from a terminal) and approve the Administrator / UAC prompt.
+3. Review console output and check `C:\Users\omega\Documents\win11-maintenance.log` once the run completes.
 
+### Direct PowerShell Execution
+
+1. Open an elevated PowerShell window.
+2. Navigate to the project folder:
+
+   ```powershell
    cd "C:\Path\To\Your\ScriptFolder"
+   ```
 
-3. Execute the script (ensure your execution policy allows local scripts):
-    PowerShell
+3. Run the script:
 
-4. Set-ExecutionPolicy Bypass -Scope Process -Force
-    .\win11-maintenance.ps1
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\win11-maintenance.ps1"
+   ```
+
+### Troubleshooting Notes (`winget`, WSL, and File Locks)
+
+* **Source index errors (`0x8a15000f`):** Re-register the source package if needed with `Add-AppxPackage -Path "https://cdn.winget.microsoft.com/cache/source.msix"` (and run it in the elevated admin profile if `winget source update` fails there).
+* **Microsoft Store DNS errors (`WinHttpSendRequest: 12007` / `0x80072ee7`):** Target `--source winget` explicitly (for example, `winget upgrade --id <Package.Id> --source winget`) or flush DNS / check `msstore` source reachability if `msstore` fails to resolve.
+* **Git file locks (`exit code: 1`):** Close VS Code and Git Bash/terminal sessions before upgrading `Git.Git`.
+* **WSL updates (`0x80070002`):** Use `wsl --update` directly if upgrading WSL, pin `Microsoft.WSL` in `winget` (`winget pin add --id Microsoft.WSL --blocking --source winget`) to skip it, or remove the `Microsoft.WSL` AppX package if unused.
+* **Installer technology blocks:** Packages whose installer packaging changes between versions (such as `Microsoft.PowerShell` `7.6.10.0` to `7.7.0.0`) may require uninstall/reinstall or pinning if skipped.
+
+---
 
 ## 📁 Project Structure
 
-Win11Maintenance/
-
-├── win11-maintenance.ps1      # Main automated
-
-PowerShell utility
-
-└── README.md                  # Project documentation
+```text
+win11-maintenance/
+├── run_maintenance.bat          # Elevated standalone launcher (requests Admin / RunAs)
+├── win11-maintenance.ps1        # Main 8-stage Windows 11 maintenance script
+└── README.md                    # Project documentation
+```
 
 ## 📅 Development History
 
-    v1.0.0: Initial release featuring automated junk removal, network flushing, winget upgrades, Firefox vault backups, DISM/SFC integrity checks, and event log clearing.
----
+* **v1.1.0:** Added standalone elevated `run_maintenance.bat` launcher, documented the 8-stage maintenance flow and session log path, and added `winget` / WSL / file-lock troubleshooting notes.
+* **v1.0.0:** Initial release featuring automated cleaning, network flushing, `winget` upgrades, Windows Update scan, Firefox profile backup check, DISM/SFC checks, and event log clearing.
