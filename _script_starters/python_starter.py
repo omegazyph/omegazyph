@@ -4,137 +4,148 @@
 # Date:         2026-09-22
 # Script Name:  python_starter.py
 # Author:       omegazyph
-# Updated:      2026-11-27
+# Updated:      2026-11-30
 # Description:  Core library providing ANSI colors, unified messaging,
 #               and dynamically centered ASCII banners.
-# ===========================================================================================
-
-# region --- Imports ---
-
-# Import json for loading external backup task definitions from backup_config.json
-# import json
-
-# Import operating system interface helpers for clearing the terminal screen
-import os
-
-# Import high-level file and folder operations for copying files while preserving metadata
-#import shutil
-# Import standard output and flush controls for character-by-character output
-import sys
-
-# Import time utilities for character delays during typewriter printing
-import time
-
-# import Reuests need to fill in later
-# import requests
-
-# endregion
-
-# region --- ANSI Color Codes ---
-# Define bold ANSI escape sequences for colored terminal output
-BLUE = "\033[1;34m"
-BOLD = "\033[1m"
-CYAN = "\033[1;36m" # default color
-GREEN = "\033[1;32m"
-MAGENTA = "\033[38;2;255;0;144m"
-PURPLE = "\033[1;35m"
-RED = "\033[1;31m"
-RESET = "\033[0m"
-YELLOW = "\033[1;33m"
-#endregion
-
-# region --- Logo & UI Functions ---
-
-# Store your custom ASCII logo here so it can be printed cleanly at startup
-OMEGAZYPH_LOGO = r"""
-   ___  __  __ _____ ____    _   ______     ______  _   _
-  / _ \|  \/  | ____/ ___|  / \  |__  /\ \ / /  _ \| | | |
- | | | | |\/| |  _|| |  _  / _ \   / /  \ V /| |_) | |_| |
- | |_| | |  | | |__| |_| |/ ___ \ / /_   | | |  __/|  _  |
-  \___/|_|  |_|_____\____/_/   \_/____|  |_| |_|   |_| |_|
-                        OMEGAZYPH
-"""
+# ==========================================================================================
 
 
-def print_logo(logo_text=OMEGAZYPH_LOGO, color=PURPLE):
-    """Print the startup logo using the typing effect and color formatting."""
-    # Print each line of the logo so multi-line ASCII art renders cleanly
-    for line in logo_text.splitlines():
-        if line:
-            print_color(f"{BOLD}{color}{line}{RESET}")
+class Imports:
+    """Container for standard and optional library imports."""
 
-# created typing effict
-def print_color(text, color=CYAN):
-    """Print text one character at a time with a short delay for a typing effect."""
-    # Apply the selected ANSI color before writing characters
-    sys.stdout.write(color)
-    # Write each character and flush stdout immediately so delays appear live
-    for char in text:
-        sys.stdout.write(char)
-        sys.stdout.flush()
-        time.sleep(0.01)
-    # Reset text attributes and end the line
-    print(RESET)
+    # Import json for loading external backup task definitions from backup_config.json
+    # import json
 
-def print_ascii_banner(banner_title="Default Title Starting"):
-    """Prints a dynamically centered starting ASCII banner."""
-    # Set the total character width for the banner border
-    total_width = 65
-    # Calculate leading spaces needed to center the title inside the banner width
-    title_length = len(banner_title)
-    padding = (total_width - title_length) // 2
+    # Import operating system interface helpers for clearing the terminal screen
+    import os
 
-    # Generate the exact amount of leading spaces for centering
-    spaces = " " * padding
+    # Import high-level file and folder operations for copying files while preserving metadata
+    # import shutil
+    # Import standard output and flush controls for character-by-character output
+    import sys
 
-    # Build the horizontal border line
-    separator_line = "=" * total_width
+    # Import time utilities for character delays during typewriter printing
+    import time
 
-    # Print the top border, centered title, and bottom border using the typing effect
-    print_color(f"{PURPLE}{separator_line}{RESET}")
-    print_color(f"{BOLD}{BLUE}{spaces}{banner_title}{RESET}")
-    print_color(f"{PURPLE}{separator_line}{RESET}")
+    # Import requests for future HTTP network calls
+    # import requests
 
-    
-def print_message(message_type, message_text=""):
-    """Unified message printing function using ANSI color formatting."""
-    # Choose the prefix marker and ANSI color based on the message type
-    if message_type == "error":
-        print_color(f"{BOLD}{RED}[X] {message_text}{RESET}")
-    elif message_type == "info":
-        print_color(f"{BOLD}{BLUE}[*] {message_text}{RESET}")
-    elif message_type == "status":
-        print_color(f"{BOLD}{MAGENTA}[~] {message_text}{RESET}")
-    elif message_type == "success":
-        print_color(f"{BOLD}{GREEN}[+] {message_text}{RESET}")
-    elif message_type == "warning":
-        print_color(f"{BOLD}{YELLOW}[!] {message_text}{RESET}")
-    else:
-        # Print plain text when the message type does not match a known category
-        print(message_text)
-# endregion
 
-# region --- Main Process ---
-def main():
-    """Main execution entry point."""
-    #clears the screen
-    os.system('cls' if os.name == 'nt' else 'clear') 
-    
-    # Display the startup banner
-    print_logo()
-    print_ascii_banner("Put your Title here")
+class Color_Codes:
+    """Define bold ANSI escape sequences for colored terminal output."""
 
-    # Execute operational status messages
-    print_message("status", "Scanning for active devices on your network")
-    print_message("info", "this is a info line")
-    print_message("warning", "Please wait, this may take a few seconds")
-    print_message("success", "Scan complete!")
-    print_message("error", "No devices detected.")
+    BLUE = "\033[1;34m"
+    BOLD = "\033[1m"
+    CYAN = "\033[1;36m"
+    GREEN = "\033[1;32m"
+    MAGENTA = "\033[38;2;255;0;144m"
+    PURPLE = "\033[1;35m"
+    RED = "\033[1;31m"
+    RESET = "\033[0m"
+    YELLOW = "\033[1;33m"
 
-    # Displaying the ending banner
-    print_ascii_banner("Put your ending title here")
-# endregion
+
+class logo:
+    """Container for startup ASCII branding and display helpers."""
+
+    # Store the custom ASCII logo so it can be printed cleanly at startup
+    OMEGAZYPH_LOGO = r"""
+       ___  __  __ _____ ____    _   ______     ______  _   _
+      / _ \|  \/  | ____/ ___|  / \  |__  /\ \ / /  _ \| | | |
+     | | | | |\/| |  _|| |  _  / _ \   / /  \ V /| |_) | |_| |
+     | |_| | |  | | |__| |_| |/ ___ \ / /_   | | |  __/|  _  |
+      \___/|_|  |_|_____\____/_/   \_/____|  |_| |_|   |_| |_|
+                            OMEGAZYPH
+    """
+
+    @staticmethod
+    def print_logo(logo_text=OMEGAZYPH_LOGO, color=Color_Codes.PURPLE):
+        """Print the startup logo using the typing effect and color formatting."""
+        # Print each non-empty line so multi-line ASCII art renders cleanly
+        for line in logo_text.splitlines():
+            if line:
+                fuctions.print_color(f"{Color_Codes.BOLD}{color}{line}{Color_Codes.RESET}")
+
+
+class fuctions:
+    """Container for terminal output, banner, and status message helpers."""
+
+    @staticmethod
+    def print_color(text, color=Color_Codes.CYAN):
+        """Print text one character at a time with a short delay for a typing effect."""
+        # Apply the selected ANSI color before writing characters
+        Imports.sys.stdout.write(color)
+        # Write each character and flush standard output immediately so delays appear live
+        for character in text:
+            Imports.sys.stdout.write(character)
+            Imports.sys.stdout.flush()
+            Imports.time.sleep(0.01)
+        # Reset terminal formatting and end the line
+        print(Color_Codes.RESET)
+
+    @staticmethod
+    def print_ascii_banner(banner_title="Default Title Starting"):
+        """Print a dynamically centered starting or section ASCII banner."""
+        # Set the total character width for the banner border
+        total_width = 65
+        # Calculate leading spaces needed to center the title inside the banner width
+        title_length = len(banner_title)
+        padding = (total_width - title_length) // 2
+
+        # Generate the exact amount of leading spaces for centering
+        leading_spaces = " " * padding
+
+        # Build the horizontal border line
+        separator_line = "=" * total_width
+
+        # Print the top border, centered title, and bottom border using the typing effect
+        fuctions.print_color(f"{Color_Codes.PURPLE}{separator_line}{Color_Codes.RESET}")
+        fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.BLUE}{leading_spaces}{banner_title}{Color_Codes.RESET}")
+        fuctions.print_color(f"{Color_Codes.PURPLE}{separator_line}{Color_Codes.RESET}")
+
+    @staticmethod
+    def print_message(message_type, message_text=""):
+        """Unified message printing method using ANSI color formatting."""
+        # Choose the prefix marker and ANSI color based on the message category
+        if message_type == "error":
+            fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.RED}[X] {message_text}{Color_Codes.RESET}")
+        elif message_type == "info":
+            fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.BLUE}[*] {message_text}{Color_Codes.RESET}")
+        elif message_type == "status":
+            fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.MAGENTA}[~] {message_text}{Color_Codes.RESET}")
+        elif message_type == "success":
+            fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.GREEN}[+] {message_text}{Color_Codes.RESET}")
+        elif message_type == "warning":
+            fuctions.print_color(f"{Color_Codes.BOLD}{Color_Codes.YELLOW}[!] {message_text}{Color_Codes.RESET}")
+        else:
+            # Print plain text when the message type does not match a known category
+            print(message_text)
+
+
+class Main_Process:
+    """Main execution container for the starter script."""
+
+    @staticmethod
+    def run():
+        """Main execution entry point."""
+        # Clear the terminal screen based on the operating system
+        Imports.os.system("cls" if Imports.os.name == "nt" else "clear")
+
+        # Display the startup logo and banner
+        logo.print_logo()
+        fuctions.print_ascii_banner("Put your Title here")
+
+        # Execute operational status messages
+        fuctions.print_message("status", "Scanning for active devices on your network")
+        fuctions.print_message("info", "This is an informational line")
+        fuctions.print_message("warning", "Please wait, this may take a few seconds")
+        fuctions.print_message("success", "Scan complete!")
+        fuctions.print_message("error", "No devices detected.")
+
+        # Display the ending banner
+        fuctions.print_ascii_banner("Put your ending title here")
+
 
 # Run main only when the file is executed directly rather than imported
 if __name__ == "__main__":
-    main()
+    Main_Process.run()
