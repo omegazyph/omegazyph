@@ -39,7 +39,7 @@ OMEGAZYPH_LOGO='
 '
 
 # Print the startup logo using the typing effect and color formatting
-logo_print_logo() {
+print_logo() {
     local logo_text="${1:-$OMEGAZYPH_LOGO}"
     local logo_color="${2:-$PURPLE}"
     local line=""
