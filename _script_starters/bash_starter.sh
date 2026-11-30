@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 
-# =============================================================================
-# Date:           2026-09-13
-# Script Name:    bash_starter.sh
-# Author:         Omegazyph
-# Updated:        2026-11-23
-# Description:    Core Bash starter library providing ANSI terminal colors,
-#                 unified status messaging, and dynamically centered banners.
-# File Structure: project_root/
-#                     bash_starter.sh
-# =============================================================================
+# ==========================================================================================
+# Date:         2026-09-13
+# Script Name:  bash_starter.sh
+# Author:       omegazyph
+# Updated:      2026-11-30
+# Description:  Core Bash starter script providing ANSI colors, startup ASCII logo,
+#               typewriter terminal output, unified status messaging, and dynamically
+#               centered banners matching python_starter.py.
+# File Structure:
+#   bash_starter_project/
+#     └── src/
+#         └── bash_starter.sh
+# ==========================================================================================
 
-# region --- ANSI Color Codes ---
-# Define ANSI escape sequences for terminal colors and text formatting
+# region --- Color_Codes ---
+# Define bold ANSI escape sequences for colored terminal output
 BLUE='\033[1;34m'
 BOLD='\033[1m'
-CYAN='\033[1;36m' #defualt color
+CYAN='\033[1;36m'
 GREEN='\033[1;32m'
 MAGENTA='\033[38;2;255;0;144m'
 PURPLE='\033[1;35m'
@@ -24,101 +27,133 @@ RESET='\033[0m'
 YELLOW='\033[1;33m'
 # endregion
 
-# region --- User Interface Functions ---
+# region --- logo ---
+# Store the custom ASCII logo so it can be printed cleanly at startup
+OMEGAZYPH_LOGO='
+       ___  __  __ _____ ____    _   ______     ______  _   _
+      / _ \|  \/  | ____/ ___|  / \  |__  /\ \ / /  _ \| | | |
+     | | | | |\/| |  _|| |  _  / _ \   / /  \ V /| |_) | |_| |
+     | |_| | |  | | |__| |_| |/ ___ \ / /_   | | |  __/|  _  |
+      \___/|_|  |_|_____\____/_/   \_/____|  |_| |_|   |_| |_|
+                            OMEGAZYPH
+'
 
-# Print text in a specified ANSI color and reset formatting afterward
-print_color() {
-    local message_text="$1"
-    local text_color="${2:-$CYAN}"
+# Print the startup logo using the typing effect and color formatting
+logo_print_logo() {
+    local logo_text="${1:-$OMEGAZYPH_LOGO}"
+    local logo_color="${2:-$PURPLE}"
+    local line=""
 
-    # Output the colored string followed by a terminal attribute reset
-    printf "%b%s%b\n" "${text_color}" "${message_text}" "${RESET}"
+    # Read each line and print non-empty lines with bold color styling
+    while IFS= read -r line; do
+        if [[ -n "$line" ]]; then
+            fuctions_print_color "${BOLD}${logo_color}${line}${RESET}"
+        fi
+    done <<< "$logo_text"
+}
+# endregion
+
+# region --- fuctions ---
+# Print text one character at a time with a short delay for a typing effect
+fuctions_print_color() {
+    local text="$1"
+    local color="${2:-$CYAN}"
+    local index=0
+    local total_length=${#text}
+    local character=""
+
+    # Apply the selected ANSI color before writing characters
+    printf "%b" "${color}"
+
+    # Write each character and flush standard output so delays appear live
+    for (( index = 0; index < total_length; index++ )); do
+        character="${text:index:1}"
+        printf "%s" "${character}"
+        sleep 0.01
+    done
+
+    # Reset terminal formatting and end the line
+    printf "%b\n" "${RESET}"
 }
 
-# Print a dynamically centered ASCII banner with top and bottom borders
-print_ascii_banner() {
+# Print a dynamically centered starting or section ASCII banner
+fuctions_print_ascii_banner() {
     local banner_title="${1:-Default Title Starting}"
     local total_width=65
     local title_length=${#banner_title}
-    local padding=0
-
-    # Calculate leading spaces only when the title is shorter than total_width
-    if (( total_width > title_length )); then
-        padding=$(( (total_width - title_length) / 2 ))
-    fi
-
-    # Build the exact number of leading spaces needed to center the title
+    local padding=$(( (total_width - title_length) / 2 ))
     local leading_spaces=""
+    local separator_line=""
     local index=0
+
+    # Generate the exact amount of leading spaces for centering
     for (( index = 0; index < padding; index++ )); do
         leading_spaces+=" "
     done
 
     # Build the horizontal border line matching total_width
-    local border_line=""
     for (( index = 0; index < total_width; index++ )); do
-        border_line+="="
+        separator_line+="="
     done
 
-    # Print the top purple border, centered bold blue title, and bottom border
-    print_color "${border_line}" "${PURPLE}"
-    print_color "${leading_spaces}${banner_title}" "${BOLD}${BLUE}"
-    print_color "${border_line}" "${PURPLE}"
+    # Print the top border, centered title, and bottom border using the typing effect
+    fuctions_print_color "${PURPLE}${separator_line}${RESET}"
+    fuctions_print_color "${BOLD}${BLUE}${leading_spaces}${banner_title}${RESET}"
+    fuctions_print_color "${PURPLE}${separator_line}${RESET}"
 }
 
-# Print formatted messages with distinct prefixes and colors by message type
-print_message() {
+# Unified message printing helper using ANSI color formatting
+fuctions_print_message() {
     local message_type="$1"
-    local message_text="$2"
+    local message_text="${2:-}"
 
-    # Match the requested message type to its corresponding prefix and color
+    # Choose the prefix marker and ANSI color based on the message category
     case "${message_type}" in
         "error")
-            print_color "[X] ${message_text}" "${BOLD}${RED}"
+            fuctions_print_color "${BOLD}${RED}[X] ${message_text}${RESET}"
             ;;
         "info")
-            # Use [*] in BLUE for general informational notes
-            print_color "[*] ${message_text}" "${BOLD}${BLUE}"
+            fuctions_print_color "${BOLD}${BLUE}[*] ${message_text}${RESET}"
             ;;
         "status")
-            # Use [~] in 24-bit MAGENTA for active status and progress updates
-            print_color "[~] ${message_text}" "${BOLD}${MAGENTA}"
+            fuctions_print_color "${BOLD}${MAGENTA}[~] ${message_text}${RESET}"
             ;;
         "success")
-            print_color "[+] ${message_text}" "${BOLD}${GREEN}"
+            fuctions_print_color "${BOLD}${GREEN}[+] ${message_text}${RESET}"
             ;;
         "warning")
-            print_color "[!] ${message_text}" "${BOLD}${YELLOW}"
+            fuctions_print_color "${BOLD}${YELLOW}[!] ${message_text}${RESET}"
             ;;
         *)
-            # Print plain uncolored text when no known category is provided
+            # Print plain text when the message type does not match a known category
             printf "%s\n" "${message_text}"
             ;;
     esac
 }
 # endregion
 
-# region --- Main Process ---
-main() {
+# region --- Main_Process ---
+Main_Process_run() {
     # Clear the terminal screen before displaying startup output
     clear
 
-    # Display the opening banner
-    print_ascii_banner "Put your Title here"
+    # Display the startup logo and opening banner
+    logo_print_logo
+    fuctions_print_ascii_banner "Put your Title here"
 
-    # Demonstrate each supported status and notification category
-    print_message "status" "Scanning for active devices on your network"
-    print_message "info" "This is an informational line"
-    print_message "warning" "Please wait, this may take a few seconds"
-    print_message "success" "Scan complete!"
-    print_message "error" "No devices detected."
+    # Execute operational status messages
+    fuctions_print_message "status" "Scanning for active devices on your network"
+    fuctions_print_message "info" "This is an informational line"
+    fuctions_print_message "warning" "Please wait, this may take a few seconds"
+    fuctions_print_message "success" "Scan complete!"
+    fuctions_print_message "error" "No devices detected."
 
-    # Display the closing banner
-    print_ascii_banner "Put your ending title here"
+    # Display the ending banner
+    fuctions_print_ascii_banner "Put your ending title here"
 }
 # endregion
 
-# Execute main only when this script is run directly rather than sourced
+# Run Main_Process_run only when the file is executed directly rather than sourced
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    main "$@"
+    Main_Process_run "$@"
 fi
