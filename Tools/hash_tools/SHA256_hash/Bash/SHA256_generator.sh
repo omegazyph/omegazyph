@@ -6,10 +6,6 @@
 # Author:       omegazyph
 # Updated:      2026-11-30
 # Description:  Generates a SHA-256 hash from user input and saves it to a file.
-# File Structure:
-#   cipher_project/
-#     └── src/
-#         └── 256_cipher.sh
 # ==========================================================================================
 
 # region --- Color_Codes ---
