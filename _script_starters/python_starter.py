@@ -13,6 +13,12 @@
 class Imports:
     """Container for standard and optional library imports."""
 
+    # Import getpass for hidden terminal password input without echoing characters
+    #import getpass
+
+    # Import hashlib for cryptographic SHA-256 hash generation
+    # import hashlib
+
     # Import json for loading external backup task definitions from backup_config.json
     # import json
 
