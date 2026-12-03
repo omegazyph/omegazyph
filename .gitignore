@@ -24,12 +24,13 @@ logs/
 *.log
 
 # Environment files
-.env
+*.env
 .venv/
 env/
 venv/
 ENV/
 *.bak/
+*.key
 
 # ==========================================
 # IDE & EDITOR SETTINGS
