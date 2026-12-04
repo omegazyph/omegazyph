@@ -1,19 +1,20 @@
 @echo off
 REM ============================================================================
-REM Script Name   : run_maintenance.bat
-REM Author        : omegazyph
-REM Date Created  : 2026-11-28
-REM Last Updated  : 2026-11-28
-REM Description   : Elevated batch launcher that requests Administrator privileges
-REM                 and executes win11-maintenance.ps1 outside of VS Code.
+REM Date:             2026-11-28
+REM Script Name:      run_maintenance.bat
+REM Author:           omegazyph
+REM Updated:          2026-12-04
+REM Description:      Elevated batch launcher that requests Administrator privileges
+REM                   and executes win11-maintenance.ps1 outside of Visual Studio
+REM                   Code.
 REM ============================================================================
 
 setlocal EnableDelayedExpansion
 
-REM Set the console window title for easy identification
+REM Set the console window title for clear identification
 title OMEGAZYPH - Windows 11 Maintenance Launcher
 
-REM Define the target PowerShell script path relative to this batch file's folder
+REM Define the target PowerShell script path relative to this batch file folder
 set "SCRIPT_DIRECTORY=%~dp0"
 set "TARGET_SCRIPT=%SCRIPT_DIRECTORY%win11-maintenance.ps1"
 
@@ -28,8 +29,8 @@ if %errorlevel% neq 0 (
 
 REM Verify that win11-maintenance.ps1 exists in the same directory before launching
 if not exist "%TARGET_SCRIPT%" (
-    echo [!] ERROR: Could not locate win11-maintenance.ps1 in:
-    echo     "%SCRIPT_DIRECTORY%"
+    echo [ERROR] Could not locate win11-maintenance.ps1 in directory:
+    echo         "%SCRIPT_DIRECTORY%"
     echo.
     pause
     exit /b 1

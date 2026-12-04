@@ -2,11 +2,13 @@
 # Date:             2026-09-12
 # Script Name:      win11-maintenance.ps1
 # Author:           omegazyph
-# Updated:          2026-11-28
+# Updated:          2026-12-04
 # Description:      Comprehensive Windows 11 system maintenance script featuring the
-#                   omegazyph terminal UI, administrator elevation checks, deep temp
-#                   cleanup, DNS cache reset, winget upgrades, Windows Update scans,
-#                   Firefox credential backup, DISM/SFC repairs, and event log cleanup.
+#                   omegazyph terminal user interface, administrator elevation checks,
+#                   deep temporary cleanup, Domain Name System cache reset, winget
+#                   upgrades, Windows Update scans, Firefox credential backup,
+#                   Deployment Image Servicing and Management and System File Checker
+#                   repairs, and Windows Event Log cleanup.
 # ======================================================================================
 
 #region --- Parameters ---
@@ -17,7 +19,7 @@ param (
 #endregion
 
 #region --- ANSI Color Codes ---
-# Define ANSI escape sequences for colored terminal output
+# Define American National Standards Institute escape sequences for colored output
 $ESC = [char]27
 $BLUE = "$ESC[1;34m"
 $BOLD = "$ESC[1m"
@@ -32,14 +34,14 @@ $YELLOW = "$ESC[1;33m"
 
 #region --- Logo & UI Functions ---
 # Store custom ASCII logo so it renders cleanly at startup
-$OMEGAZYPH_LOGO = r"""
+$OMEGAZYPH_LOGO = @"
    ___  __  __ _____ ____    _   ______     ______  _   _
   / _ \|  \/  | ____/ ___|  / \  |__  /\ \ / /  _ \| | | |
  | | | | |\/| |  _|| |  _  / _ \   / /  \ V /| |_) | |_| |
  | |_| | |  | | |__| |_| |/ ___ \ / /_   | | |  __/|  _  |
   \___/|_|  |_|_____\____/_/   \_/____|  |_| |_|   |_| |_|
                         OMEGAZYPH
-"""
+"@
 
 function Write-TypewriterText {
     <#
@@ -55,7 +57,7 @@ function Write-TypewriterText {
         [int]$DelayMilliseconds = 5
     )
 
-    # Apply the selected ANSI color before writing characters
+    # Apply the selected color escape sequence before writing characters
     [Console]::Write($Color)
 
     # Write each character immediately so delays appear live in the terminal
@@ -64,7 +66,7 @@ function Write-TypewriterText {
         Start-Sleep -Milliseconds $DelayMilliseconds
     }
 
-    # Reset text attributes and end the line
+    # Reset text attributes and finish the line
     [Console]::WriteLine($RESET)
 }
 
@@ -123,15 +125,21 @@ function Write-MaintenanceLog {
         [string]$EntryText
     )
 
-    $Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $FormattedEntry = "$Timestamp - $EntryText"
-    Add-Content -Path $LogFile -Value $FormattedEntry -ErrorAction SilentlyContinue
+    try {
+        $Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+        $FormattedEntry = "$Timestamp - $EntryText"
+        Add-Content -Path $LogFile -Value $FormattedEntry -ErrorAction Stop
+    }
+    catch {
+        # Report log write failure directly to standard error without halting maintenance
+        [Console]::Error.WriteLine("[LOG ERROR] Unable to write to log file '$LogFile': $($_.Exception.Message)")
+    }
 }
 
 function Write-StatusMessage {
     <#
     .SYNOPSIS
-        Unified message printing and logging function using ANSI color formatting.
+        Unified message printing and logging function using color formatting.
     #>
     param (
         [Parameter(Mandatory = $true)]
@@ -145,7 +153,7 @@ function Write-StatusMessage {
     # Write plain text entry to the persistent log file
     Write-MaintenanceLog -EntryText "[$($MessageType.ToUpper())] $MessageText"
 
-    # Choose the prefix marker and ANSI color based on the message type
+    # Choose the prefix marker and color based on the message type
     switch ($MessageType) {
         "error" {
             Write-TypewriterText -Text "$BOLD$RED[X] $MessageText$RESET" -Color ""
@@ -183,7 +191,7 @@ $Principal = New-Object Security.Principal.WindowsPrincipal($CurrentIdentity)
 $IsAdmin = $Principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if (-not $IsAdmin) {
-    Write-StatusMessage -MessageType "warning" -MessageText "Administrator privileges required. Requesting UAC elevation..."
+    Write-StatusMessage -MessageType "warning" -MessageText "Administrator privileges required. Requesting User Account Control elevation..."
     try {
         Start-Process -FilePath "powershell.exe" `
             -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -LogFile `"$LogFile`" -BackupDir `"$BackupDir`"" `
@@ -200,7 +208,12 @@ if (-not $IsAdmin) {
 # Ensure the log file parent directory exists before logging begins
 $LogParentDir = Split-Path -Path $LogFile -Parent
 if ($LogParentDir -and (-not (Test-Path -Path $LogParentDir))) {
-    New-Item -ItemType Directory -Path $LogParentDir -Force | Out-Null
+    try {
+        New-Item -ItemType Directory -Path $LogParentDir -Force -ErrorAction Stop | Out-Null
+    }
+    catch {
+        [Console]::Error.WriteLine("[DIRECTORY ERROR] Unable to create log directory '$LogParentDir': $($_.Exception.Message)")
+    }
 }
 
 Write-StatusMessage -MessageType "info" -MessageText "Administrator session confirmed."
@@ -211,8 +224,15 @@ Write-StatusMessage -MessageType "info" -MessageText "Logging maintenance sessio
 Write-AsciiBanner -BannerTitle "[1/8] Deep System Cleaning"
 Write-StatusMessage -MessageType "status" -MessageText "Clearing Recycle Bin and temporary folders..."
 
-# Clear Recycle Bin without prompting
-Clear-RecycleBin -Confirm:$false -ErrorAction SilentlyContinue
+# ====================================================================================
+# Clear Recycle Bin 
+# ====================================================================================
+try {
+    Clear-RecycleBin -Confirm:$false -ErrorAction Stop
+}
+catch {
+    Write-StatusMessage -MessageType "warning" -MessageText "Recycle Bin clear skipped or partially restricted: $($_.Exception.Message)"
+}
 
 # Define temporary and prefetch paths to purge
 $TempTargets = @(
@@ -222,27 +242,41 @@ $TempTargets = @(
 )
 
 foreach ($TargetPath in $TempTargets) {
-    Remove-Item -Path $TargetPath -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        Remove-Item -Path $TargetPath -Recurse -Force -ErrorAction Stop
+    }
+    catch {
+        Write-StatusMessage -MessageType "warning" -MessageText "Some locked files remained in '$TargetPath': $($_.Exception.Message)"
+    }
 }
 
-Write-StatusMessage -MessageType "success" -MessageText "Temporary files, prefetch, and Recycle Bin cleared."
+Write-StatusMessage -MessageType "success" -MessageText "Temporary files, prefetch, and Recycle Bin cleanup pass completed."
 
 # Run Disk Cleanup using saved preset /sagerun:1 if available
 if (Get-Command -Name "cleanmgr.exe" -ErrorAction SilentlyContinue) {
     Write-StatusMessage -MessageType "status" -MessageText "Running Disk Cleanup (/sagerun:1)..."
-    Start-Process -FilePath "cleanmgr.exe" -ArgumentList "/sagerun:1" -Wait -ErrorAction SilentlyContinue
-    Write-StatusMessage -MessageType "success" -MessageText "Disk Cleanup completed."
+    try {
+        Start-Process -FilePath "cleanmgr.exe" -ArgumentList "/sagerun:1" -Wait -ErrorAction Stop
+        Write-StatusMessage -MessageType "success" -MessageText "Disk Cleanup completed."
+    }
+    catch {
+        Write-StatusMessage -MessageType "warning" -MessageText "Disk Cleanup did not complete cleanly: $($_.Exception.Message)"
+    }
 }
 #endregion
 
 #region --- 2. Network Flush & Refresh ---
 Write-AsciiBanner -BannerTitle "[2/8] Network Flush & Refresh"
-Write-StatusMessage -MessageType "status" -MessageText "Flushing DNS resolver cache and re-registering adapters..."
+Write-StatusMessage -MessageType "status" -MessageText "Flushing Domain Name System resolver cache and re-registering adapters..."
 
-ipconfig /flushdns | Out-Null
-ipconfig /registerdns | Out-Null
-
-Write-StatusMessage -MessageType "success" -MessageText "DNS cache flushed and network registration triggered."
+try {
+    ipconfig /flushdns | Out-Null
+    ipconfig /registerdns | Out-Null
+    Write-StatusMessage -MessageType "success" -MessageText "Domain Name System cache flushed and network registration triggered."
+}
+catch {
+    Write-StatusMessage -MessageType "error" -MessageText "Network flush or registration encountered an error: $($_.Exception.Message)"
+}
 #endregion
 
 #region --- 3. Application Updates (Winget) ---
@@ -277,7 +311,7 @@ Write-StatusMessage -MessageType "status" -MessageText "Triggering Windows Updat
 try {
     $AutoUpdate = New-Object -ComObject Microsoft.Update.AutoUpdate
     $AutoUpdate.DetectNow()
-    Start-Process -FilePath "ms-settings:windowsupdate" -ErrorAction SilentlyContinue
+    Start-Process -FilePath "ms-settings:windowsupdate" -ErrorAction Stop
     Write-StatusMessage -MessageType "success" -MessageText "Windows Update scan triggered and Settings page opened."
 }
 catch {
@@ -292,21 +326,26 @@ Write-StatusMessage -MessageType "status" -MessageText "Searching for Firefox *.
 $FirefoxProfiles = Get-ChildItem -Path "$env:APPDATA\Mozilla\Firefox\Profiles\*.default-release" -Directory -ErrorAction SilentlyContinue
 
 if ($FirefoxProfiles) {
-    if (-not (Test-Path -Path $BackupDir)) {
-        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-    }
+    try {
+        if (-not (Test-Path -Path $BackupDir)) {
+            New-Item -ItemType Directory -Path $BackupDir -Force -ErrorAction Stop | Out-Null
+        }
 
-    foreach ($Profile in $FirefoxProfiles) {
-        $FilesToBackup = @("logins.json", "key4.db")
-        foreach ($FileName in $FilesToBackup) {
-            $SourceFile = Join-Path -Path $Profile.FullName -ChildPath $FileName
-            if (Test-Path -Path $SourceFile) {
-                Copy-Item -Path $SourceFile -Destination $BackupDir -Force -ErrorAction SilentlyContinue
+        foreach ($Profile in $FirefoxProfiles) {
+            $FilesToBackup = @("logins.json", "key4.db")
+            foreach ($FileName in $FilesToBackup) {
+                $SourceFile = Join-Path -Path $Profile.FullName -ChildPath $FileName
+                if (Test-Path -Path $SourceFile) {
+                    Copy-Item -Path $SourceFile -Destination $BackupDir -Force -ErrorAction Stop
+                }
             }
         }
-    }
 
-    Write-StatusMessage -MessageType "success" -MessageText "Firefox credential files backed up to: $BackupDir"
+        Write-StatusMessage -MessageType "success" -MessageText "Firefox credential files backed up to: $BackupDir"
+    }
+    catch {
+        Write-StatusMessage -MessageType "error" -MessageText "Firefox credential backup failed: $($_.Exception.Message)"
+    }
 }
 else {
     Write-StatusMessage -MessageType "warning" -MessageText "No Firefox *.default-release profile found; skipping backup."
@@ -315,20 +354,28 @@ else {
 
 #region --- 6. System Image Repair (DISM) ---
 Write-AsciiBanner -BannerTitle "[6/8] System Image Repair (DISM)"
-Write-StatusMessage -MessageType "status" -MessageText "Running DISM component store health check and restore (this may take several minutes)..."
+Write-StatusMessage -MessageType "status" -MessageText "Running Deployment Image Servicing and Management component store restore (this may take several minutes)..."
 
-DISM /Online /Cleanup-Image /RestoreHealth
-
-Write-StatusMessage -MessageType "success" -MessageText "DISM image repair completed."
+try {
+    DISM /Online /Cleanup-Image /RestoreHealth
+    Write-StatusMessage -MessageType "success" -MessageText "Deployment Image Servicing and Management repair completed."
+}
+catch {
+    Write-StatusMessage -MessageType "error" -MessageText "Deployment Image Servicing and Management encountered an error: $($_.Exception.Message)"
+}
 #endregion
 
 #region --- 7. System File Integrity Check (SFC) ---
 Write-AsciiBanner -BannerTitle "[7/8] System File Checker (SFC)"
 Write-StatusMessage -MessageType "status" -MessageText "Running System File Checker (sfc /scannow)..."
 
-sfc /scannow
-
-Write-StatusMessage -MessageType "success" -MessageText "System File Checker completed."
+try {
+    sfc /scannow
+    Write-StatusMessage -MessageType "success" -MessageText "System File Checker completed."
+}
+catch {
+    Write-StatusMessage -MessageType "error" -MessageText "System File Checker encountered an error: $($_.Exception.Message)"
+}
 #endregion
 
 #region --- 8. Event Log Clearing ---
@@ -342,7 +389,8 @@ foreach ($Log in $EventLogs) {
         $LogSession.ClearLog($Log.LogName)
     }
     catch {
-        # Skip event logs locked by active Windows services
+        # Record locked or protected system event logs instead of silently ignoring them
+        Write-MaintenanceLog -EntryText "[WARNING] Skipped locked event log '$($Log.LogName)': $($_.Exception.Message)"
     }
 }
 
