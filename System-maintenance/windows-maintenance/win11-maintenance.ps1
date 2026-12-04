@@ -5,8 +5,9 @@
 # Updated:          2026-12-04
 # Description:      Comprehensive Windows 11 system maintenance script featuring the
 #                   omegazyph terminal user interface, administrator elevation checks,
-#                   deep temporary cleanup, Domain Name System cache reset, winget
-#                   upgrades, Windows Update scans, Firefox credential backup,
+#                   multi-account Recycle Bin and Prefetch cleanup, system and user
+#                   temporary and update cache cleanup, Domain Name System cache reset,
+#                   winget upgrades, Windows Update scans, Firefox credential backup,
 #                   Deployment Image Servicing and Management and System File Checker
 #                   repairs, and Windows Event Log cleanup.
 # ======================================================================================
@@ -191,18 +192,9 @@ $Principal = New-Object Security.Principal.WindowsPrincipal($CurrentIdentity)
 $IsAdmin = $Principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if (-not $IsAdmin) {
-    Write-StatusMessage -MessageType "warning" -MessageText "Administrator privileges required. Requesting User Account Control elevation..."
-    try {
-        Start-Process -FilePath "powershell.exe" `
-            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -LogFile `"$LogFile`" -BackupDir `"$BackupDir`"" `
-            -Verb RunAs `
-            -ErrorAction Stop
-    }
-    catch {
-        Write-StatusMessage -MessageType "error" -MessageText "Elevation cancelled or failed: $($_.Exception.Message)"
-        Pause
-    }
-    exit
+    Write-StatusMessage -MessageType "error" -MessageText "Run this script through run_maintenance.bat so admin privilege are applied."
+    Pause
+    exit 1
 }
 
 # Ensure the log file parent directory exists before logging begins
@@ -222,35 +214,98 @@ Write-StatusMessage -MessageType "info" -MessageText "Logging maintenance sessio
 
 #region --- 1. Deep System Cleaning ---
 Write-AsciiBanner -BannerTitle "[1/8] Deep System Cleaning"
-Write-StatusMessage -MessageType "status" -MessageText "Clearing Recycle Bin and temporary folders..."
 
-# ====================================================================================
-# Clear Recycle Bin 
-# ====================================================================================
-try {
-    Clear-RecycleBin -Confirm:$false -ErrorAction Stop
-}
-catch {
-    Write-StatusMessage -MessageType "warning" -MessageText "Recycle Bin clear skipped or partially restricted: $($_.Exception.Message)"
+# ==============================================================================
+# Clear Recycle Bin for ALL User Accounts (Standard User and Administrator)
+# ==============================================================================
+Write-StatusMessage -MessageType "status" -MessageText "Clearing Recycle Bin across all user accounts and drives..."
+
+# Retrieve all local fixed drives (DriveType 3 represents local hard drives and solid-state drives)
+$FixedDrives = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType = 3"
+
+foreach ($Drive in $FixedDrives) {
+    $RecycleBinPath = Join-Path -Path $Drive.DeviceID -ChildPath '$Recycle.Bin'
+
+    if (Test-Path -LiteralPath $RecycleBinPath) {
+        # Locate every user Security Identifier folder inside Recycle Bin using Force for Hidden and System attributes
+        $UserSidFolders = Get-ChildItem -LiteralPath $RecycleBinPath -Directory -Force -ErrorAction SilentlyContinue
+
+        foreach ($SidFolder in $UserSidFolders) {
+            # Remove deleted items inside each user folder while keeping the folder structure intact
+            Get-ChildItem -LiteralPath $SidFolder.FullName -Force -ErrorAction SilentlyContinue |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
-# Define temporary and prefetch paths to purge
-$TempTargets = @(
-    "$env:TEMP\*",
-    "C:\Windows\Temp\*",
-    "C:\Windows\Prefetch\*"
+Write-StatusMessage -MessageType "success" -MessageText "All user Recycle Bins cleared."
+
+# ==============================================================================
+# Clear Unlocked Windows Prefetch Files
+# ==============================================================================
+$PrefetchPath = "C:\Windows\Prefetch"
+
+if (Test-Path -LiteralPath $PrefetchPath) {
+    Write-StatusMessage -MessageType "status" -MessageText "Clearing unlocked Prefetch files..."
+
+    Get-ChildItem -LiteralPath $PrefetchPath -File -Force -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+
+    Write-StatusMessage -MessageType "success" -MessageText "Prefetch cleanup complete."
+}
+
+# ==============================================================================
+# Clear System and Multi-User Temporary, Update Cache, and Crash Dump Files
+# ==============================================================================
+Write-StatusMessage -MessageType "status" -MessageText "Cleaning system and user temporary, update cache, and crash dump directories..."
+
+# Temporarily stop Windows Update, Background Intelligent Transfer Service, and Delivery Optimization
+# so locked update cache files can be removed cleanly
+$UpdateServices = @("wuauserv", "bits", "dosvc")
+foreach ($ServiceName in $UpdateServices) {
+    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+}
+
+# System-wide directories whose contents are safe to clean
+$SystemCachePaths = @(
+    "C:\Windows\Temp",
+    "C:\Windows\SoftwareDistribution\Download",
+    "C:\ProgramData\Microsoft\Windows\DeliveryOptimization\Cache",
+    "C:\ProgramData\Microsoft\Windows\WER\ReportArchive",
+    "C:\ProgramData\Microsoft\Windows\WER\ReportQueue"
 )
 
-foreach ($TargetPath in $TempTargets) {
-    try {
-        Remove-Item -Path $TargetPath -Recurse -Force -ErrorAction Stop
-    }
-    catch {
-        Write-StatusMessage -MessageType "warning" -MessageText "Some locked files remained in '$TargetPath': $($_.Exception.Message)"
+foreach ($CachePath in $SystemCachePaths) {
+    if (Test-Path -LiteralPath $CachePath) {
+        Get-ChildItem -LiteralPath $CachePath -Force -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
-Write-StatusMessage -MessageType "success" -MessageText "Temporary files, prefetch, and Recycle Bin cleanup pass completed."
+# Per-user temporary and crash dump directories across every non-system user profile
+$UserProfileFolders = Get-ChildItem -Path "C:\Users" -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notin @("Public", "Default", "Default User", "All Users") }
+
+foreach ($ProfileFolder in $UserProfileFolders) {
+    $UserTargetPaths = @(
+        (Join-Path -Path $ProfileFolder.FullName -ChildPath "AppData\Local\Temp"),
+        (Join-Path -Path $ProfileFolder.FullName -ChildPath "AppData\Local\CrashDumps")
+    )
+
+    foreach ($TargetPath in $UserTargetPaths) {
+        if (Test-Path -LiteralPath $TargetPath) {
+            Get-ChildItem -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# Restore Windows Update, Background Intelligent Transfer Service, and Delivery Optimization services
+foreach ($ServiceName in $UpdateServices) {
+    Start-Service -Name $ServiceName -ErrorAction SilentlyContinue
+}
+
+Write-StatusMessage -MessageType "success" -MessageText "System and user temporary, update cache, and crash dump cleanup completed."
 
 # Run Disk Cleanup using saved preset /sagerun:1 if available
 if (Get-Command -Name "cleanmgr.exe" -ErrorAction SilentlyContinue) {
