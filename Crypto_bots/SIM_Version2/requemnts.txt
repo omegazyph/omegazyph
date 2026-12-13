@@ -1,0 +1,8 @@
+# Date: 2026-12-12
+# Author: omegazyph
+# Dependencies for CryptoAutomator
+
+ccxt
+colorama
+python-dotenv
+flask

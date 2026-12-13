@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="refresh" content="30">
+    <title>Wayne Crypto Automator - Simulation Version 2</title>
+    <style>
+        body {
+            background-color: #111118;
+            color: #f3f4f6;
+            font-family: Consolas, Monaco, monospace;
+            margin: 24px;
+        }
+        .card {
+            background-color: #1a1b26;
+            border: 1px solid #2e3044;
+            border-radius: 6px;
+            padding: 16px;
+            margin-bottom: 18px;
+        }
+        h1, h2 {
+            color: #ff0090;
+            margin-top: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border-bottom: 1px solid #2e3044;
+            padding: 8px;
+            text-align: left;
+        }
+        .positive {
+            color: #34d399;
+        }
+        .negative {
+            color: #f87171;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Wayne Crypto Automator - Simulation Version 2</h1>
+        <p><strong>Last Snapshot:</strong> {{ snapshot.updated_at }}</p>
+        <p>
+            <strong>Wallet Cash:</strong> ${{ "%.2f"|format(snapshot.wallet_cash|float) }} {{ snapshot.base_currency }} |
+            <strong>Realized P/L:</strong>
+            <span class="{% if snapshot.realized_profit_loss|float >= 0 %}positive{% else %}negative{% endif %}">
+                ${{ "%+.2f"|format(snapshot.realized_profit_loss|float) }}
+            </span> |
+            <strong>Unrealized P/L:</strong>
+            <span class="{% if snapshot.unrealized_profit_loss|float >= 0 %}positive{% else %}negative{% endif %}">
+                ${{ "%+.2f"|format(snapshot.unrealized_profit_loss|float) }}
+            </span>
+        </p>
+        <p>
+            <strong>Check Interval:</strong> {{ snapshot.check_interval_seconds }}s |
+            <strong>Re-buy Drop:</strong> {{ configuration.global_settings.rebuy_drop_percent }}% |
+            <strong>Profit Target:</strong> {{ configuration.global_settings.profit_target_percent }}% |
+            <strong>Order Size:</strong> ${{ configuration.global_settings.order_amount_usd }}
+        </p>
+    </div>
+
+    <div class="card">
+        <h2>Tracked Pairs and Positions</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Symbol</th>
+                    <th>Status</th>
+                    <th>Price</th>
+                    <th>Target / Avg Cost</th>
+                    <th>P/L %</th>
+                    <th>Buys</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for position in snapshot.positions %}
+                <tr>
+                    <td>{{ position.symbol }}</td>
+                    <td>{{ position.status }}</td>
+                    <td>{{ position.price }}</td>
+                    <td>{{ position.target_or_avg }}</td>
+                    <td>{{ position.pnl_percent }}</td>
+                    <td>{{ position.buys }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6">No active pair data yet. Start simulation_engine.py to populate status.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Recent Simulated Trades</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Symbol</th>
+                    <th>Side</th>
+                    <th>Amount</th>
+                    <th>Price</th>
+                    <th>Wallet</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for trade in trade_history %}
+                <tr>
+                    <td>{{ trade.timestamp }}</td>
+                    <td>{{ trade.symbol }}</td>
+                    <td>{{ trade.side }}</td>
+                    <td>{{ trade.amount }}</td>
+                    <td>{{ trade.price }}</td>
+                    <td>{{ trade.wallet }}</td>
+                    <td>{{ trade.note }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7">No trades recorded in trading_log.csv yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>
