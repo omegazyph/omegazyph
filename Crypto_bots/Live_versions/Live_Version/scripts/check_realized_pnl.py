@@ -6,9 +6,9 @@
 # Description:
 #    On-demand standalone script to safely read live_trade_log.csv from the
 #    project root directory, calculate closed-position profit and loss using
-#    first-in, first-out buy lot allocation, and display lifetime realized
-#    profit and loss metrics with trade timestamps, exit notes, full-row
-#    color coding, and win/loss counts.
+#    first-in, first-out buy lot allocation with spot maker/taker fees from
+#    config.json, and display lifetime realized profit and loss metrics with
+#    trade timestamps, exit notes, color-coded rows, and win/loss counts.
 #
 # Project Folder Structure:
 #    Crypto_Bot_Project/
@@ -26,6 +26,9 @@ class StandardLibraryImports:
 
     # Standard library module for reading CSV rows from live_trade_log.csv
     import csv
+
+    # Standard library module for parsing JSON configuration from config.json
+    import json
 
     # Standard library module for checking file existence on disk
     import os
@@ -68,16 +71,85 @@ class DisplayColors:
     RESET_STYLE = ThirdPartyLibraryImports.Style.RESET_ALL
 
 
+def parse_fee_percentage(fee_value, setting_name):
+    """Validates and converts a fee percentage setting to float using TypeError on invalid type."""
+    if isinstance(fee_value, bool) or not isinstance(fee_value, (int, float)):
+        raise TypeError(
+            f"{setting_name} in config.json must be a number, got {type(fee_value).__name__}."
+        )
+
+    parsed_fee = float(fee_value)
+    if parsed_fee < 0.0:
+        raise ValueError(f"{setting_name} in config.json cannot be negative.")
+
+    return parsed_fee
+
+
+def get_order_fee_rate(order_type_setting, maker_fee_percentage, taker_fee_percentage):
+    """Returns decimal fee rate for a single side without silent fallback defaults."""
+    if not isinstance(order_type_setting, str):
+        raise TypeError(
+            f"Order type setting in config.json must be a string, got {type(order_type_setting).__name__}."
+        )
+
+    normalized_order_type = order_type_setting.strip().lower()
+    if normalized_order_type == "limit":
+        return maker_fee_percentage / 100.0
+    if normalized_order_type == "market":
+        return taker_fee_percentage / 100.0
+
+    raise ValueError(f"Unsupported order type in config.json: {order_type_setting}")
+
+
+def load_fee_rates(configuration_path):
+    """Loads entry and exit spot fee rates directly from config.json with no defaults."""
+    with open(configuration_path, mode="r", encoding="utf-8") as configuration_file:
+        configuration_data = StandardLibraryImports.json.load(configuration_file)
+
+    global_settings = configuration_data["global_settings"]
+    maker_fee_percentage = parse_fee_percentage(
+        global_settings["maker_fee_percentage"], "maker_fee_percentage"
+    )
+    taker_fee_percentage = parse_fee_percentage(
+        global_settings["taker_fee_percentage"], "taker_fee_percentage"
+    )
+    entry_order_type = global_settings["entry_order_type"]
+    exit_order_type = global_settings["exit_order_type"]
+
+    entry_fee_rate = get_order_fee_rate(
+        entry_order_type, maker_fee_percentage, taker_fee_percentage
+    )
+    exit_fee_rate = get_order_fee_rate(
+        exit_order_type, maker_fee_percentage, taker_fee_percentage
+    )
+    return entry_fee_rate, exit_fee_rate
+
+
 def calculate_lifetime_metrics():
     """Reads live_trade_log.csv once to calculate and print net realized gains."""
     # Step up two levels from src/check_realized_pnl.py to reach the project root
     current_script_path = StandardLibraryImports.Path(__file__).resolve()
     project_root_directory = current_script_path.parent.parent
+    configuration_path = project_root_directory / "config.json"
     log_path = project_root_directory / "live_trade_log.csv"
+
+    if not StandardLibraryImports.os.path.isfile(configuration_path):
+        print(
+            f"{DisplayColors.DANGER_RED}Error: config.json not found in {project_root_directory}{DisplayColors.RESET_STYLE}"
+        )
+        return
 
     if not StandardLibraryImports.os.path.isfile(log_path):
         print(
             f"{DisplayColors.DANGER_RED}Error: live_trade_log.csv not found in {project_root_directory}{DisplayColors.RESET_STYLE}"
+        )
+        return
+
+    try:
+        entry_fee_rate, exit_fee_rate = load_fee_rates(configuration_path)
+    except (OSError, KeyError, ValueError, TypeError) as config_error:
+        print(
+            f"{DisplayColors.DANGER_RED}Error reading fee settings from config.json: {config_error}{DisplayColors.RESET_STYLE}"
         )
         return
 
@@ -92,7 +164,7 @@ def calculate_lifetime_metrics():
         f"\n{DisplayColors.HEADER_CYAN}=========================================================================================================================="
     )
     print(
-        f" {DisplayColors.HEADER_CYAN}WAYNE'S SENTINEL LEDGER | CLOSED POSITIONS AUDIT"
+        f" {DisplayColors.HEADER_CYAN}WAYNE'S SENTINEL LEDGER | CLOSED POSITIONS AUDIT (NET OF FEES)"
     )
     print(
         f"{DisplayColors.HEADER_CYAN}=========================================================================================================================="
@@ -159,8 +231,12 @@ def calculate_lifetime_metrics():
                         )
                         continue
 
-                    sell_revenue = amount * price
+                    gross_sell_revenue = amount * price
+                    exit_fee_dollars = gross_sell_revenue * exit_fee_rate
+                    net_sell_revenue = gross_sell_revenue - exit_fee_dollars
+
                     allocated_buy_cost = 0.0
+                    allocated_entry_fees = 0.0
                     remaining_sell_amount = amount
 
                     # Match sell quantity against oldest open buy lots first (FIFO)
@@ -172,7 +248,11 @@ def calculate_lifetime_metrics():
                         matched_quantity = min(
                             oldest_buy["amount"], remaining_sell_amount
                         )
-                        allocated_buy_cost += matched_quantity * oldest_buy["price"]
+                        matched_gross_cost = matched_quantity * oldest_buy["price"]
+                        matched_entry_fee = matched_gross_cost * entry_fee_rate
+
+                        allocated_buy_cost += matched_gross_cost
+                        allocated_entry_fees += matched_entry_fee
                         remaining_sell_amount -= matched_quantity
                         oldest_buy["amount"] -= matched_quantity
 
@@ -187,7 +267,8 @@ def calculate_lifetime_metrics():
                             f"LIVE_SELL for {symbol} exceeded tracked buy lots by {remaining_sell_amount:.8f}.{DisplayColors.RESET_STYLE}"
                         )
 
-                    trade_profit_loss = sell_revenue - allocated_buy_cost
+                    net_cost_basis = allocated_buy_cost + allocated_entry_fees
+                    trade_profit_loss = net_sell_revenue - net_cost_basis
                     lifetime_profit_loss += trade_profit_loss
                     completed_trades_count += 1
 
@@ -201,8 +282,8 @@ def calculate_lifetime_metrics():
 
                     formatted_profit_loss = f"${trade_profit_loss:+.2f}"
                     print(
-                        f"{row_color}{timestamp:<21} {symbol:<11} ${allocated_buy_cost:<13.2f} "
-                        f"${sell_revenue:<13.2f} {formatted_profit_loss:<12} {trade_note}{DisplayColors.RESET_STYLE}"
+                        f"{row_color}{timestamp:<21} {symbol:<11} ${net_cost_basis:<13.2f} "
+                        f"${net_sell_revenue:<13.2f} {formatted_profit_loss:<12} {trade_note}{DisplayColors.RESET_STYLE}"
                     )
 
     except (OSError, KeyError, ValueError, TypeError) as error_message:
