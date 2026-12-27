@@ -2,7 +2,7 @@
 
 **Author:** omegazyph\
 **Directory:** `Crypto_bots/Live_versions/Live_Version`\
-**Description:** Automated live cryptocurrency trading bot featuring continuous market execution (`main_bot_loop.py`), configuration-driven parameters (`config.json`, `.env`), structured CSV trade and error logging, and realized Profit & Loss (PnL) reporting (`check_realized_pnl.py`).
+**Description:** Automated live cryptocurrency trading bot featuring continuous market execution (`main_bot_loop.py`), local configuration parameters (`config.json`, `.env`), structured CSV trade and error logging, and realized Profit & Loss (PnL) reporting (`check_realized_pnl.py`).
 
 ---
 
@@ -11,7 +11,7 @@
 ```text
 Live_Version/
 ├── .env_example                # Template for API keys and environment secrets
-├── config.json                 # Trading strategy, risk, and execution settings
+├── config.json                 # Local runtime settings (ignored by .gitignore; create locally)
 ├── live_trade_log.csv          # Recorded live trade executions and fill data
 ├── error_log.csv               # Runtime exceptions, API errors, and warning logs
 └── scripts/
@@ -30,7 +30,7 @@ Live_Version/
    cp .env_example .env
    ```
 
-3. **Strategy Configuration:** Review and adjust `config.json` to set your trading pairs, position sizing, polling intervals, and risk limits before launching live execution.
+3. **Local Configuration (`config.json`):** `config.json` is intentionally excluded in `.gitignore` and is not included in the repository. Create `config.json` in the `Live_Version` root folder with your trading pairs, position sizing, polling intervals, and risk limits before launching live execution.
 
 ---
 
@@ -63,6 +63,7 @@ python scripts/check_realized_pnl.py
 
 ## Operational Notes
 
-* **Security:** Never commit your active `.env` file or live exchange API secrets to version control. Ensure API keys have trading permissions enabled and withdrawal permissions disabled.
+* **Security & `.gitignore`:** Neither `.env` nor `config.json` is tracked in Git. Never commit active API secrets or local runtime configs to version control, and ensure exchange API keys have trading permissions enabled with withdrawal permissions disabled.
 * **Configuration Updates:** Changes to `config.json` or `.env` require stopping and restarting `scripts/main_bot_loop.py` to take effect.
-* **Log Inspection:** Both `live_trade_log.csv` and `error_log.csv` can be inspected or used by `check_realized_pnl.py` while the bot is running, though manual edits to the CSVs should only be performed when the loop is stopped.
+* **Log Inspection:** Both `live_trade_log.csv` and `error_log.csv` can be inspected or read by `check_realized_pnl.py` while the bot is running, though manual edits to the CSVs should only be performed when the loop is stopped.
+  
