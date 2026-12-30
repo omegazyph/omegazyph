@@ -2,15 +2,16 @@
 # Date: 2026-01-05
 # Script Name: main_bot_loop.py
 # Author: omegazyph
-# Updated: 2026-12-15
+# Updated: 2026-12-29
 # Description:
 #    Automated trading loop for Crypto.com using 15-minute Bollinger Bands,
-#    trailing buy bounces, take-profit cap, trailing stop sells, and hard
-#    stop-loss protection with round-trip spot fee deduction. Organizes standard
+#    trailing buy bounces, take-profit cap, trailing stop sells, hard
+#    stop-loss protection with round-trip spot fee deduction, and a
+#    configurable stop-loss cooldown circuit breaker. Organizes standard
 #    library and third-party imports inside classes, reads configuration values
-#    dynamically from config.json, restores positions from live_trade_log.csv on
-#    startup, prevents Windows sleep while running, and renders a column-aligned,
-#    color-coded terminal dashboard with RAM logs.
+#    dynamically from config.json, restores positions and cooldown history from
+#    live_trade_log.csv on startup, prevents Windows sleep while running, and
+#    renders a column-aligned, color-coded terminal dashboard with RAM logs.
 #
 # Project Folder Structure:
 #    Crypto_Bot_Project/
@@ -40,6 +41,9 @@ class StandardLibraryImports:
 
     # Standard library module for timestamps, date formatting, and loop sleep delays
     import time
+
+    # Standard library module for parsing timestamps when restoring cooldown state
+    from datetime import datetime
 
     # Path class for constructing cross-platform file and directory paths cleanly
     from pathlib import Path
@@ -158,6 +162,53 @@ class WorkspacePaths:
         configuration_path, _, _ = WorkspacePaths.get_required_file_paths()
         with open(configuration_path, mode="r", encoding="utf-8") as configuration_file:
             return StandardLibraryImports.json.load(configuration_file)
+
+
+class StopLossCooldownManager:
+    """Tracks stop-loss timestamps and enforces a buy cooldown circuit breaker."""
+
+    def __init__(self):
+        """Initializes an empty list of epoch timestamps for stop-loss exits."""
+        self.stop_loss_timestamps = []
+
+    def record_stop_loss(self, epoch_timestamp=None):
+        """Records a stop-loss exit timestamp in Unix epoch seconds."""
+        timestamp_value = (
+            StandardLibraryImports.time.time()
+            if epoch_timestamp is None
+            else float(epoch_timestamp)
+        )
+        self.stop_loss_timestamps.append(timestamp_value)
+
+    def prune_expired(self, cooldown_hours):
+        """Removes stop-loss timestamps older than the configured cooldown window."""
+        window_seconds = max(0.0, float(cooldown_hours)) * 3600.0
+        cutoff_time = StandardLibraryImports.time.time() - window_seconds
+        self.stop_loss_timestamps = [
+            ts for ts in self.stop_loss_timestamps if ts >= cutoff_time
+        ]
+
+    def get_status(self, enabled, cooldown_hours, trigger_count):
+        """Returns (is_active, remaining_seconds, recent_count) for the cooldown."""
+        self.prune_expired(cooldown_hours)
+        recent_count = len(self.stop_loss_timestamps)
+
+        if not enabled or trigger_count <= 0:
+            return False, 0.0, recent_count
+
+        if recent_count < trigger_count:
+            return False, 0.0, recent_count
+
+        # Cooldown expires once the oldest stop-loss inside the trigger set ages out
+        relevant_timestamps = sorted(self.stop_loss_timestamps)[-trigger_count:]
+        window_seconds = max(0.0, float(cooldown_hours)) * 3600.0
+        expiration_time = relevant_timestamps[0] + window_seconds
+        remaining_seconds = expiration_time - StandardLibraryImports.time.time()
+
+        if remaining_seconds > 0:
+            return True, remaining_seconds, recent_count
+
+        return False, 0.0, recent_count
 
 
 class TradeLogManager:
@@ -283,13 +334,17 @@ class TradeLogManager:
         return recent_lines
 
     @staticmethod
-    def restore_portfolio_from_log():
-        """Reconstructs HOLDING and WAITING position states from live_trade_log.csv."""
+    def restore_portfolio_from_log(cooldown_manager=None, cooldown_hours=6.0):
+        """Reconstructs HOLDING states and recent stop-loss cooldown history from CSV."""
         _, log_path, _ = WorkspacePaths.get_required_file_paths()
         active_holdings = {}
 
         if not StandardLibraryImports.os.path.isfile(log_path):
             return active_holdings
+
+        cutoff_epoch = StandardLibraryImports.time.time() - (
+            max(0.0, float(cooldown_hours)) * 3600.0
+        )
 
         try:
             with open(log_path, mode="r", encoding="utf-8") as file:
@@ -299,6 +354,8 @@ class TradeLogManager:
                     side = row["Side"].strip()
                     price = float(row["Price"])
                     amount = float(row["Amount"])
+                    note = row.get("Note", "").strip()
+                    timestamp_str = row.get("Timestamp", "").strip()
 
                     if side == "LIVE_BUY":
                         if symbol not in active_holdings:
@@ -321,6 +378,17 @@ class TradeLogManager:
                             "highest_seen": 0.0,
                             "lowest_seen_price": float("inf"),
                         }
+
+                        if cooldown_manager is not None and "Stop Loss" in note:
+                            try:
+                                parsed_time = StandardLibraryImports.datetime.strptime(
+                                    timestamp_str, "%Y-%m-%d %H:%M:%S"
+                                )
+                                event_epoch = parsed_time.timestamp()
+                                if event_epoch >= cutoff_epoch:
+                                    cooldown_manager.record_stop_loss(event_epoch)
+                            except ValueError:
+                                pass
         except (OSError, KeyError, ValueError) as error_message:
             TradeLogManager.record_error_to_log("RESTORE_ERROR", f"{error_message!s}")
 
@@ -371,6 +439,7 @@ class OrderExecutionHandler:
         error_tag,
         line_color,
         recent_activity_ram,
+        cooldown_manager=None,
     ):
         """Submits a market sell order for a held position, logs the fill, and resets state."""
         execution_price = None
@@ -420,6 +489,11 @@ class OrderExecutionHandler:
         state["total_cost"] = 0.0
         state["highest_seen"] = 0.0
         state["lowest_seen_price"] = float("inf")
+
+        if cooldown_manager is not None and (
+            error_tag == "STOP_LOSS" or "Stop Loss" in note_text
+        ):
+            cooldown_manager.record_stop_loss()
 
         if execution_price is not None and execution_price > 0:
             TradeLogManager.record_successful_trade(
@@ -489,8 +563,13 @@ def run_trading_engine():
         }
     )
 
-    current_portfolio = TradeLogManager.restore_portfolio_from_log()
     settings = WorkspacePaths.load_trading_configuration()
+    initial_global = settings["global_settings"]
+    cooldown_manager = StopLossCooldownManager()
+    current_portfolio = TradeLogManager.restore_portfolio_from_log(
+        cooldown_manager=cooldown_manager,
+        cooldown_hours=initial_global.get("stop_loss_cooldown_hours", 6.0),
+    )
     recent_activity_ram = TradeLogManager.get_recent_activity_from_csv()
 
     while True:
@@ -517,12 +596,29 @@ def run_trading_engine():
             stop_loss_enabled = global_settings["stop_loss_enabled"]
             stop_loss_pct = global_settings["stop_loss_pct"]
             trailing_stop_percentage = global_settings["trailing_stop_pct"]
+            stop_loss_cooldown_enabled = bool(
+                global_settings.get("stop_loss_cooldown_enabled", True)
+            )
+            stop_loss_cooldown_hours = float(
+                global_settings.get("stop_loss_cooldown_hours", 6.0)
+            )
+            stop_loss_cooldown_trigger_count = int(
+                global_settings.get("stop_loss_cooldown_trigger_count", 2)
+            )
 
             entry_fee_rate = get_order_fee_rate(
                 entry_order_type, maker_fee_percentage, taker_fee_percentage
             )
             exit_fee_rate = get_order_fee_rate(
                 exit_order_type, maker_fee_percentage, taker_fee_percentage
+            )
+
+            cooldown_active, cooldown_remaining_sec, recent_stop_losses = (
+                cooldown_manager.get_status(
+                    enabled=stop_loss_cooldown_enabled,
+                    cooldown_hours=stop_loss_cooldown_hours,
+                    trigger_count=stop_loss_cooldown_trigger_count,
+                )
             )
 
             # Fetch total settled USD and instant USD credit available for new buy orders
@@ -535,6 +631,7 @@ def run_trading_engine():
             dashboard_data_rows = []
             insufficient_funds_warning_active = False
             max_positions_warning_active = False
+            cooldown_blocked_buy_attempt = False
 
             for pair_info in trading_pairs_list:
                 if not pair_info.get("enabled", True):
@@ -600,7 +697,9 @@ def run_trading_engine():
                                 if position_state["status"] == "HOLDING"
                             )
 
-                            if coins_held >= max_open_positions:
+                            if cooldown_active:
+                                cooldown_blocked_buy_attempt = True
+                            elif coins_held >= max_open_positions:
                                 max_positions_warning_active = True
                             elif available_usd_cash < trade_dollar_amount:
                                 insufficient_funds_warning_active = True
@@ -677,6 +776,7 @@ def run_trading_engine():
                             error_tag="TAKE_PROFIT",
                             line_color=InterfaceColors.SUCCESS_GREEN,
                             recent_activity_ram=recent_activity_ram,
+                            cooldown_manager=cooldown_manager,
                         )
                         if sold:
                             continue
@@ -694,6 +794,7 @@ def run_trading_engine():
                             error_tag="STOP_LOSS",
                             line_color=InterfaceColors.DANGER_RED,
                             recent_activity_ram=recent_activity_ram,
+                            cooldown_manager=cooldown_manager,
                         )
                         if sold:
                             continue
@@ -725,6 +826,7 @@ def run_trading_engine():
                                 error_tag="SELL_ORDER",
                                 line_color=InterfaceColors.SUCCESS_GREEN,
                                 recent_activity_ram=recent_activity_ram,
+                                cooldown_manager=cooldown_manager,
                             )
                             if sold:
                                 continue
@@ -769,6 +871,19 @@ def run_trading_engine():
             print("-" * 75)
             for row in dashboard_data_rows:
                 print(row)
+
+            if cooldown_active:
+                remaining_minutes = int(cooldown_remaining_sec // 60)
+                rem_hours, rem_mins = divmod(remaining_minutes, 60)
+                print(
+                    f"\n{InterfaceColors.WARNING_YELLOW}* COOLDOWN ACTIVE: Buys paused "
+                    f"({recent_stop_losses} stop-losses in {stop_loss_cooldown_hours:g}h). "
+                    f"Resumes in {rem_hours}h {rem_mins}m."
+                )
+            elif cooldown_blocked_buy_attempt:
+                print(
+                    f"\n{InterfaceColors.WARNING_YELLOW}* COOLDOWN: New buy signal skipped while paused."
+                )
 
             if max_positions_warning_active:
                 print(
